@@ -81,6 +81,35 @@
     return corregido(ctx, k === 'tdPase' ? 'tdPase' : 'yardas', q);
   }
 
+  /* Veredicto de un partido. No reemplaza a los picks ni cambia ninguna probabilidad: sale de la misma
+     simulación, con las mismas probabilidades que usan los picks de ganador y hándicap.
+       · ganador según el modelo y su probabilidad de ganar;
+       · si llega al 75%, el ganador directo (ML);
+       · si no, el colchón de hándicap positivo más chico que lleva a ese mismo equipo al 75%; con +2.5 o +6.5
+         se agrega +3.5 o +7.5, porque ese medio punto cubre las derrotas por 3 o por 7, las más comunes;
+       · si ni con +14.5 llega, partido muy parejo, sin recomendación.
+     esc = escalera de hándicaps de ese equipo, de 50% a 95%. */
+  var VEREDICTO = 0.75, COLCHON_MAX = 14.5, NUMERO_CLAVE = { 2.5: 3.5, 6.5: 7.5 };
+  function veredicto(ctx, p, sim) {
+    var pL = probPartido(ctx, p, sim, { m: 'gana', eq: p.local }), pV = probPartido(ctx, p, sim, { m: 'gana', eq: p.visita });
+    var eq = pL >= pV ? p.local : p.visita, prob = Math.max(pL, pV), h, q;
+    function cubre(l) { return probPartido(ctx, p, sim, { m: 'handicap', eq: eq, linea: l }); }
+    var v = { eq: eq, prob: r3(prob), pL: r3(pL), pV: r3(pV) };
+    if (prob >= VEREDICTO) v.rec = { ml: true, prob: r3(prob) };
+    else for (h = 0.5; h <= COLCHON_MAX; h++) {
+      q = cubre(h);
+      if (q >= VEREDICTO) {
+        v.rec = { linea: h, prob: r3(q) };
+        if (NUMERO_CLAVE[h]) v.rec.clave = { linea: NUMERO_CLAVE[h], prob: r3(cubre(NUMERO_CLAVE[h])) };
+        break;
+      }
+    }
+    if (!v.rec) v.parejo = true;
+    v.esc = [];
+    for (h = -COLCHON_MAX; h <= COLCHON_MAX; h++) { q = cubre(h); if (q >= 0.5 && q <= 0.95) v.esc.push([h, r3(q)]); }
+    return v;
+  }
+
   /* Escalera de líneas: el mismo pick en las líneas vecinas, para encontrar la que ofrece la casa.
      Se guarda sin la corrección del historial; corregir() se la aplica igual que al pick. [[línea, prob], …] */
   var PASO = { pase: 10, carrera: 5, recepcion: 5, atrapadas: 1 };
@@ -604,5 +633,5 @@
 
   return { NOMBRES: NOMBRES, MARGEN_CONGELAR: MARGEN_CONGELAR, MINIMO: MINIMO, SEGURO: SEGURO, MAXIMO: MAXIMO, calcularCorreccion: calcularCorreccion, MIN_CORRECCION: MIN_CORRECCION, arriesgados: arriesgados, RIESGO_MIN: RIESGO_MIN, RIESGO_MAX: RIESGO_MAX, RIESGO_CUOTA: RIESGO_CUOTA, CUOTA_MINIMA: CUOTA_MINIMA, CUANTOS: CUANTOS, MEZCLA: MEZCLA, apto: apto, mejores: mejores, conLineas: conLineas, normalizar: normalizar, indexar: indexar, parte: parte, jugadoresDe: jugadoresDe, probJugador: probJugador,
     lineaEquipo: lineaEquipo, masDe: masDe, masQue: masQue, CUENTAS: CUENTAS, lineaJusta: lineaJusta, mezclar: mezclar, probConCasa: probConCasa, picksDe: picksDe, inicio: inicio, calificar: calificar, textoHandicap: textoHandicap,
-    HITOS: HITOS, PASO: PASO, cruda: cruda, probPartido: probPartido, probJugadorLinea: probJugadorLinea, contarFechas: contarFechas, DIFERENCIA: DIFERENCIA };
+    HITOS: HITOS, PASO: PASO, cruda: cruda, veredicto: veredicto, VEREDICTO: VEREDICTO, probPartido: probPartido, probJugadorLinea: probJugadorLinea, contarFechas: contarFechas, DIFERENCIA: DIFERENCIA };
 });

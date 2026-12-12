@@ -11,6 +11,14 @@ dentro y están documentadas aquí.
   calculadora: metes la línea y la cuota de tu casa en yardas de pase, carrera o recepción, recepciones, pases de
   touchdown del QB, puntos de un equipo, hándicap o total, y devuelve la probabilidad del modelo en esa línea exacta,
   si llega al 65% y ⚠ si la cuota implica más de 10 puntos de diferencia. Lo que metes se guarda en tu navegador.
+- **Veredicto** de cada partido (en la lista, una línea; dentro del partido, arriba de todo con la escalera de
+  hándicaps plegada). Sale de la misma simulación y no reemplaza a los picks: ganador según el modelo y su
+  probabilidad; si llega al 75%, el ganador directo (ML); si no, el colchón de hándicap positivo más chico que lleva
+  a ese equipo al 75% (con +2.5 o +6.5 también se muestra +3.5 o +7.5, que cubren las derrotas por 3 o por 7); si ni
+  con +14.5 llega, «partido muy parejo». Cuando el partido termina, la recomendación se pinta de verde o rojo.
+- **Mercados**: opción para ocultar los que no se usan (se guarda en el navegador). Por defecto, ocultos los
+  touchdowns de un equipo y las yardas de jugadores; sus lugares los ocupan los siguientes picks. Aciertos sigue
+  contando todos los picks congelados.
 - **Mejores picks**: el mejor de cada partido de la jornada (todos o solo los de 72% o más).
 - **Aciertos**: cada pick se guarda antes del partido y se califica al terminar.
 

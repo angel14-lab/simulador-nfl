@@ -31,6 +31,8 @@
   // ---------- utilidades ----------
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function pct(p, d) { return (p * 100).toFixed(d == null ? 0 : d) + '%'; }
+  // En las escaleras: si queda justo debajo del umbral, con un decimal para que 74.9% no se lea como 75%.
+  function pctUmbral(x, umbral) { return x < umbral && Math.round(x * 100) >= Math.round(umbral * 100) ? (Math.floor(x * 1000) / 10).toFixed(1) + '%' : pct(x); }
   function cuota(p) { return p > 0.0005 ? (1 / p).toFixed(2) : '—'; }
   function nombre(t) { return EQ[t] ? EQ[t][0] : t; }
   function apodo(t) { var n = nombre(t).split(' '); return n[n.length - 1]; }
@@ -88,14 +90,14 @@
       };
       var lista = reg.picks.map(mapear), riesgo = (reg.riesgo || []).map(mapear);
       var top = (reg.v ? lista.filter(function (k) { return k.top && P.apto(k); }) : P.mejores(lista)).sort(function (a, b) { return b.prob - a.prob; });
-      r = { top: top, riesgo: riesgo, reg: reg, esp: reg.e ? { visita: reg.e[0], local: reg.e[1] } : { visita: Math.max(3, p.pred.visita), local: Math.max(3, p.pred.local) } };
+      r = { top: top, todos: lista, riesgo: riesgo, reg: reg, ver: reg.ver, esp: reg.e ? { visita: reg.e[0], local: reg.e[1] } : { visita: Math.max(3, p.pred.visita), local: Math.max(3, p.pred.local) } };
     } else {
       var q = P.conLineas(p, E.reales), esp = P.mezclar(p.pred, q.linea, q.lineaTotal, P.MEZCLA);
       var s = M.simular(esp.local, esp.visita, p.jugado ? SIMS_PASADO : SIMS, M.semillaDe(p.id), p.tipo !== 'REG');
       var todos = p.jugado ? [] : P.picksDe(E.ctx, q, s, esp);
-      r = { top: P.mejores(todos), riesgo: p.jugado ? [] : P.arriesgados(E.ctx, q, s, esp, todos), esp: esp, sim: p.jugado ? null : s };
+      r = { top: P.mejores(todos), todos: todos, riesgo: p.jugado ? [] : P.arriesgados(E.ctx, q, s, esp, todos), esp: esp, sim: s, ver: P.veredicto(E.ctx, q, s) };
     }
-    r.top.concat(r.riesgo).forEach(function (k) { k.p = p; });
+    r.todos.concat(r.riesgo).forEach(function (k) { k.p = p; });
     r.riesgo.forEach(function (k) { k.riesgo = true; });
     r.ok = r.top.filter(function (k) { return k.ok === true; }).length;
     r.mal = r.top.filter(function (k) { return k.ok === false; }).length;
@@ -103,6 +105,70 @@
     return (E.cache[p.id] = r);
   }
   function simDe(p, r) { if (!r.sim) r.sim = M.simular(r.esp.local, r.esp.visita, SIMS, M.semillaDe(p.id), p.tipo !== 'REG'); return r.sim; }
+  // Veredicto guardado con el pronóstico; si no lo tiene, se saca de su misma simulación.
+  function veredictoDe(p, r) { if (!r.ver) r.ver = P.veredicto(E.ctx, p, simDe(p, r)); return r.ver; }
+
+  // ---------- mercados ocultos ----------
+  /* Opción para ocultar mercados que no se usan (se guarda en el navegador). Solo cambia lo que se ve:
+     el registro y la página de Aciertos siguen contando todos los picks congelados. */
+  var GRUPOS = [['gana', 'Ganador'], ['handicap', 'Hándicap'], ['total', 'Total de puntos'], ['equipo', 'Puntos de un equipo'], ['tdsEquipo', 'Touchdowns de un equipo'],
+    ['mitad', '1ª mitad'], ['yardas', 'Yardas de jugadores'], ['atrapadas', 'Recepciones']];
+  var OCULTOS = 'nfl-mercados-ocultos', OCULTOS_INICIO = ['tdsEquipo', 'yardas'];
+  E.ocultos = (function () { try { var x = JSON.parse(localStorage.getItem(OCULTOS)); return Array.isArray(x) ? x : OCULTOS_INICIO.slice(); } catch (e) { return OCULTOS_INICIO.slice(); } })();
+  function grupo(k) { var m = k.m || {}; return m.m === 'yardas' ? (m.est === 'atrapadas' ? 'atrapadas' : 'yardas') : /^mitad/.test(m.m) ? 'mitad' : m.m; }
+  function visible(k) { return E.ocultos.indexOf(grupo(k)) < 0; }
+  // Picks que se muestran: los mejores de los mercados visibles (con los ocultos, los siguientes ocupan su lugar).
+  function picksVisibles(r) {
+    if (!r.top.some(function (k) { return !visible(k); })) return r.top;
+    return P.mejores(r.todos.filter(visible));
+  }
+  function riesgoVisible(r) { return r.riesgo.filter(visible); }
+  function selectorMercados() {
+    var n = E.ocultos.length;
+    return '<details class="mercados"><summary>Mercados' + (n ? ' · ' + n + ' oculto' + (n > 1 ? 's' : '') : '') + '</summary><div class="mercados-l">' +
+      GRUPOS.map(function (g) { return '<label><input type="checkbox" data-grupo="' + g[0] + '"' + (E.ocultos.indexOf(g[0]) < 0 ? ' checked' : '') + '> ' + g[1] + '</label>'; }).join('') + '</div></details>';
+  }
+  function activarMercados() {
+    vista.querySelectorAll('[data-grupo]').forEach(function (c) {
+      c.onchange = function () {
+        var g = c.getAttribute('data-grupo');
+        E.ocultos = E.ocultos.filter(function (x) { return x !== g; });
+        if (!c.checked) E.ocultos.push(g);
+        try { localStorage.setItem(OCULTOS, JSON.stringify(E.ocultos)); } catch (e) { /* sin almacenamiento */ }
+        pintar();
+        var d = vista.querySelector('.mercados'); if (d) d.open = true;
+      };
+    });
+  }
+
+  // ---------- veredicto ----------
+  function textoHand(eq, l) { return apodo(eq) + ' ' + (l > 0 ? '+' : '−') + Math.abs(l); }
+  function recomendacion(v) {
+    if (v.parejo) return null;
+    if (v.rec.ml) return apodo(v.eq) + ' ML – ' + pct(v.rec.prob);
+    return textoHand(v.eq, v.rec.linea) + ' – ' + pct(v.rec.prob) + (v.rec.clave ? ' · +' + v.rec.clave.linea + ' – ' + pct(v.rec.clave.prob) : '');
+  }
+  // ¿Se cumplió la recomendación? (solo para colorearla cuando el partido terminó)
+  function resultadoVeredicto(p, v) {
+    if (!p.jugado || v.parejo) return undefined;
+    return P.calificar(v.rec.ml ? { m: 'gana', eq: v.eq } : { m: 'handicap', eq: v.eq, linea: v.rec.linea }, p, function () { return undefined; });
+  }
+  function lineaVeredicto(p, v) {
+    var ok = resultadoVeredicto(p, v);
+    if (v.parejo) return '<span class="ver-gana">Partido muy parejo · ' + esc(apodo(p.visita)) + ' ' + pct(v.pV) + ' · ' + esc(apodo(p.local)) + ' ' + pct(v.pL) + '</span>';
+    return '<span class="ver-gana">Gana ' + esc(apodo(v.eq)) + ' – ' + pct(v.prob) + '</span><b class="ver-rec' + (ok === true ? ' bien' : ok === false ? ' mal' : '') + '">' + esc(recomendacion(v)) + '</b>';
+  }
+  function cuenta(lista) {
+    return { ok: lista.filter(function (k) { return k.ok === true; }).length, mal: lista.filter(function (k) { return k.ok === false; }).length, pend: lista.filter(function (k) { return k.ok === undefined; }).length };
+  }
+  function bloqueVeredicto(p, v) {
+    var esc2 = (v.esc || []).map(function (x) {
+      var marca = !v.parejo && !v.rec.ml && (x[0] === v.rec.linea || (v.rec.clave && x[0] === v.rec.clave.linea));
+      return '<span class="' + (x[1] >= P.VEREDICTO ? 'si' : 'no') + (marca ? ' esta' : '') + '"><small>' + esc(textoHand(v.eq, x[0])) + '</small><b>' + pctUmbral(x[1], P.VEREDICTO) + '</b></span>';
+    }).join('');
+    return '<section class="d-sec veredicto"><h3>Veredicto</h3><p class="ver">' + lineaVeredicto(p, v) + '</p>' +
+      (esc2 ? '<details class="esc"><summary>Hándicaps de ' + esc(apodo(v.eq)) + '</summary><div class="esc-l">' + esc2 + '</div></details>' : '') + '</section>';
+  }
 
   // ---------- un pick ----------
   function estadoPick(k) {
@@ -129,7 +195,7 @@
   function escalera(k) {
     if (!k.esc || !k.esc.length || k.p.jugado) return '';
     return '<details class="esc"><summary>Otras líneas</summary><div class="esc-l">' + k.esc.map(function (x) {
-      return '<span class="' + (x[1] >= P.MINIMO ? 'si' : 'no') + (x[0] === k.m.linea ? ' esta' : '') + '"><small>' + esc(textoLinea(k, x[0])) + '</small><b>' + pct(x[1]) + '</b></span>';
+      return '<span class="' + (x[1] >= P.MINIMO ? 'si' : 'no') + (x[0] === k.m.linea ? ' esta' : '') + '"><small>' + esc(textoLinea(k, x[0])) + '</small><b>' + pctUmbral(x[1], P.MINIMO) + '</b></span>';
     }).join('') + '</div></details>';
   }
   function filaPick(k, i, conPartido) {
@@ -142,13 +208,14 @@
 
   // ---------- detalle de un partido ----------
   function abrirPartido(p) {
-    var r = pronostico(p), emp = iniciado(p);
+    var r = pronostico(p), emp = iniciado(p), top = picksVisibles(r), riesgo = riesgoVisible(r), c = cuenta(top);
     $('dialogo-titulo').textContent = nombre(p.visita) + ' en ' + nombre(p.local);
     var h = '<p class="d-meta">' + diaLargo(p.fecha) + (p.hora ? ' · ' + p.hora + ' ET' : '') + (p.estadio ? ' · ' + esc(p.estadio) : '') +
-      (p.jugado ? ' · <b>Final ' + p.visita + ' ' + p.ptsVisita + ' – ' + p.ptsLocal + ' ' + p.local + '</b>' + (r.top.length ? ' · ' + r.ok + ' de ' + (r.ok + r.mal) + ' acertados' + (r.pend ? ', ' + r.pend + ' por calificar' : '') : '') : emp ? ' · en juego' : '') + '</p>';
-    if (r.top.length || r.riesgo.length) {
-      h += '<div class="d-picks"><section class="d-sec"><h3>Picks</h3>' + (r.top.length ? '<ol class="picks">' + r.top.map(function (k, i) { return filaPick(k, i); }).join('') + '</ol>' : '<p class="vacio">Ninguno llega al ' + pct(P.MINIMO) + '.</p>') + '</section>' +
-        (r.riesgo.length ? '<section class="d-sec riesgo"><h3>Arriesgados</h3><ol class="picks">' + r.riesgo.map(function (k, i) { return filaPick(k, i); }).join('') + '</ol></section>' : '') + '</div>';
+      (p.jugado ? ' · <b>Final ' + p.visita + ' ' + p.ptsVisita + ' – ' + p.ptsLocal + ' ' + p.local + '</b>' + (top.length ? ' · ' + c.ok + ' de ' + (c.ok + c.mal) + ' acertados' + (c.pend ? ', ' + c.pend + ' por calificar' : '') : '') : emp ? ' · en juego' : '') + '</p>';
+    h += bloqueVeredicto(p, veredictoDe(p, r));
+    if (top.length || riesgo.length) {
+      h += '<div class="d-picks"><section class="d-sec"><h3>Picks</h3>' + (top.length ? '<ol class="picks">' + top.map(function (k, i) { return filaPick(k, i); }).join('') + '</ol>' : '<p class="vacio">Ninguno llega al ' + pct(P.MINIMO) + '.</p>') + '</section>' +
+        (riesgo.length ? '<section class="d-sec riesgo"><h3>Arriesgados</h3><ol class="picks">' + riesgo.map(function (k, i) { return filaPick(k, i); }).join('') + '</ol></section>' : '') + '</div>';
     } else {
       h += '<p class="vacio">Sin picks de ' + pct(P.MINIMO) + ' o más.</p>';
     }
@@ -270,25 +337,26 @@
 
   // ---------- vista: partidos ----------
   function vistaJornada() {
-    var lista = partidosDeJornada(), h = cabecera('Partidos'), dia = null;
+    var lista = partidosDeJornada(), h = cabecera('Partidos') + selectorMercados(), dia = null;
     lista.forEach(function (p) {
-      var r = pronostico(p), emp = iniciado(p), k = r.top[0];
+      var r = pronostico(p), emp = iniciado(p), top = picksVisibles(r), riesgo = riesgoVisible(r), c = cuenta(top), k = top[0], v = veredictoDe(p, r);
       if (p.fecha !== dia) { h += (dia ? '</div>' : '') + '<h2 class="dia">' + diaLargo(p.fecha) + '</h2><div class="juegos">'; dia = p.fecha; }
       function eq(t, l) {
         var gana = p.jugado && (l === 'l' ? p.ptsLocal > p.ptsVisita : p.ptsVisita > p.ptsLocal);
         return '<span class="j-eq' + (gana ? ' fuerte' : '') + '">' + chip(t) + '<span class="j-n">' + esc(apodo(t)) + '</span><span class="j-s">' + (p.jugado ? (l === 'l' ? p.ptsLocal : p.ptsVisita) : '') + '</span></span>';
       }
-      var estado = p.jugado ? (r.top.length ? '<b>' + r.ok + ' de ' + (r.ok + r.mal) + '</b><span>' + (r.pend ? r.pend + ' por calificar' : 'acertados') + '</span>' : '') :
-        (r.top.length ? '<b>' + r.top.length + ' picks</b>' + (r.riesgo.length ? '<span>+ ' + r.riesgo.length + ' arriesgados</span>' : '') : '');
+      var estado = p.jugado ? (top.length ? '<b>' + c.ok + ' de ' + (c.ok + c.mal) + '</b><span>' + (c.pend ? c.pend + ' por calificar' : 'acertados') + '</span>' : '') :
+        (top.length ? '<b>' + top.length + ' picks</b>' + (riesgo.length ? '<span>+ ' + riesgo.length + ' arriesgados</span>' : '') : '');
       h += '<button class="juego" data-id="' + p.id + '">' +
         '<span class="j-hora">' + (p.jugado ? 'Final' : emp ? 'En juego' : (p.hora || '—')) + '<small>' + (p.jugado || emp ? '' : 'ET') + '</small></span>' +
         '<span class="j-equipos">' + eq(p.visita, 'v') + eq(p.local, 'l') + '</span>' +
         '<span class="j-pick">' + (k ? '<span class="' + (k.ok === true ? 'bien' : k.ok === false ? 'mal' : '') + '"><b>' + pct(k.prob) + '</b> ' + (k.eq && String(k.quien).indexOf(k.eq + ' ') !== 0 ? chip(k.eq) + ' ' : '') + esc(k.quien) + ' ' + esc(k.que) + (k.alerta && k.alerta.length ? ALERTA : '') + '</span>' +
           '<small>' + (k.cuotaReal ? 'cuota de la casa ' + Number(k.cuotaReal).toFixed(2) + ' · ' : '') + 'cuota justa del modelo ' + cuota(k.prob) + '</small>' : '') + '</span>' +
-        '<span class="j-estado">' + estado + '</span></button>';
+        '<span class="j-estado">' + estado + '</span>' +
+        '<span class="j-ver"><small>Veredicto</small>' + lineaVeredicto(p, v) + '</span></button>';
     });
     vista.innerHTML = h + (dia ? '</div>' : '');
-    activarCabecera();
+    activarCabecera(); activarMercados();
     vista.querySelectorAll('.juego').forEach(function (b) { b.onclick = function () { abrirPartido(E.porId[b.getAttribute('data-id')]); }; });
   }
 
@@ -298,19 +366,19 @@
     var todos = [], riesgo = [], seguro = function (k) { return k.prob >= SEGURO_MIN && (k.cuotaReal ? k.cuotaReal >= P.CUOTA_MINIMA : k.prob <= P.MAXIMO); };
     partidosDeJornada().forEach(function (p) {
       if (iniciado(p)) return;
-      var r = pronostico(p), cand = r.top.filter(function (k) { return E.filtroPicks !== 'seguros' || seguro(k); });
+      var r = pronostico(p), cand = picksVisibles(r).filter(function (k) { return E.filtroPicks !== 'seguros' || seguro(k); }), rv = riesgoVisible(r);
       if (cand.length) todos.push(cand[0]);
-      if (r.riesgo.length) riesgo.push(r.riesgo[0]);
+      if (rv.length) riesgo.push(rv[0]);
     });
     riesgo.sort(function (a, b) { return b.prob - a.prob; });
     todos.sort(function (a, b) { return b.prob - a.prob; });
     var filtro = '<div class="segmento filtro" role="group" aria-label="Filtro de picks">' + [['todos', 'Todos (' + pct(P.MINIMO) + '+)'], ['seguros', 'Seguros (' + pct(SEGURO_MIN) + '+)']].map(function (f) {
       return '<button data-filtro="' + f[0] + '" aria-pressed="' + ((E.filtroPicks || 'todos') === f[0]) + '">' + f[1] + '</button>'; }).join('') + '</div>';
-    vista.innerHTML = cabecera('Mejores picks') + filtro +
+    vista.innerHTML = cabecera('Mejores picks') + '<div class="opciones">' + filtro + selectorMercados() + '</div>' +
       (todos.length || riesgo.length ? '<div class="d-picks"><div class="panel"><h3>Más probables</h3><ol class="picks">' + todos.map(function (k, i) { return filaPick(k, i, true); }).join('') + '</ol></div>' +
         (riesgo.length ? '<div class="panel riesgo"><h3>Arriesgados</h3><ol class="picks">' + riesgo.map(function (k, i) { return filaPick(k, i, true); }).join('') + '</ol></div>' : '') + '</div>' :
         '<p class="vacio">' + (E.filtroPicks === 'seguros' ? 'Ningún pick llega al ' + pct(SEGURO_MIN) + '.' : 'No quedan partidos por empezar en esta jornada.') + '</p>');
-    activarCabecera();
+    activarCabecera(); activarMercados();
     vista.querySelectorAll('[data-filtro]').forEach(function (b) { b.onclick = function () { E.filtroPicks = b.getAttribute('data-filtro'); vistaPicks(); }; });
     abrirAlTocar('.pk[data-id]');
   }

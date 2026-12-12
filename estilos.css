@@ -84,7 +84,8 @@ main { padding-top: 22px; padding-bottom: 28px; }
 .j-estado { text-align: right; }
 .j-estado b { font-weight: 600; white-space: nowrap; } .j-estado span { font-size: 12px; color: var(--tinta-3); }
 @media (max-width: 860px) {
-  .juego { grid-template-columns: 56px 1fr auto; grid-template-areas: "hora equipos estado" "hora pick pick"; gap: 6px 12px; }
+  .juego { grid-template-columns: 56px 1fr auto; grid-template-areas: "hora equipos estado" "hora pick pick" "ver ver ver"; gap: 6px 12px; }
+  .j-ver { grid-area: ver; }
   .j-hora { grid-area: hora; align-self: start; } .j-equipos { grid-area: equipos; } .j-estado { grid-area: estado; align-self: start; }
   .j-pick { grid-area: pick; margin-top: 4px; }
 }
@@ -178,6 +179,24 @@ dialog::backdrop { background: rgba(6, 9, 13, .6); }
 @media (max-width: 760px) { .d-picks { grid-template-columns: 1fr; } }
 @media (max-width: 560px) { .pk { grid-template-columns: 44px 1fr 86px; } .pk-c { max-width: 86px; } .cu small { font-size: 10px; } .esc { margin-left: 0; } .calc-l li { grid-template-columns: 1fr 48px 20px 24px; } .calc-l .res { grid-column: 1 / -1; justify-self: start; } }
 .filtro { width: fit-content; margin-bottom: 14px; }
+/* Veredicto */
+.j-ver { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font-size: 14px; padding-top: 8px; border-top: 1px dashed var(--linea); }
+.j-ver small { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--tinta-3); }
+.ver-gana { color: var(--tinta-2); }
+.ver-rec { font-weight: 600; } .ver-rec.bien { color: var(--bien); } .ver-rec.mal { color: var(--mal); }
+.veredicto { margin-top: 0; border-left: 4px solid var(--acento); }
+.veredicto h3 { margin-bottom: 4px; }
+.ver { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; font-size: 17px; }
+.ver .ver-rec { font-family: var(--titulo); font-size: 22px; }
+.veredicto .esc { margin-left: 0; margin-top: 8px; }
+/* Mercados ocultos */
+.opciones { display: flex; flex-wrap: wrap; gap: 10px; align-items: start; }
+.mercados { position: relative; width: fit-content; margin-bottom: 14px; }
+.mercados summary { cursor: pointer; height: 36px; display: flex; align-items: center; padding: 0 12px; border: 1px solid var(--linea); border-radius: 6px; background: var(--panel); color: var(--tinta-2); list-style: none; }
+.mercados summary::-webkit-details-marker { display: none; }
+.mercados summary::after { content: "▾"; margin-left: 8px; font-size: 12px; }
+.mercados-l { position: absolute; z-index: 4; top: 40px; left: 0; display: grid; gap: 6px; min-width: 230px; padding: 12px 14px; background: var(--panel); border: 1px solid var(--linea); border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, .12); }
+.mercados-l label { display: flex; gap: 8px; align-items: center; cursor: pointer; white-space: nowrap; }
 .segmento { display: flex; border: 1px solid var(--linea); border-radius: 6px; overflow: hidden; background: var(--panel); }
 .segmento button { border: 0; background: none; padding: 7px 14px; cursor: pointer; color: var(--tinta-2); }
 .segmento button[aria-pressed=true] { background: var(--tinta); color: var(--panel); font-weight: 600; }

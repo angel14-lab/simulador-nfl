@@ -41,7 +41,8 @@ function pronosticar(p, ini, reconstruir) {
     pV: r3(sim.pVisita), pL: r3(sim.pLocal), mV: Math.round(sim.mediaVisita * 10) / 10, mL: Math.round(sim.mediaLocal * 10) / 10,
     linea: q.linea, total: q.lineaTotal, simulaciones: SIMULACIONES, e: [esp.visita, esp.local], // con «e» y la semilla la página repite la misma simulación
     picks: todos.map(k => Object.assign(guardar(k), top.indexOf(k) >= 0 ? { top: 1 } : {})),
-    riesgo: riesgo.map(guardar)
+    riesgo: riesgo.map(guardar),
+    ver: P.veredicto(ctx, q, sim) // veredicto del partido, de la misma simulación (ver picks.js)
   };
 }
 // Marca lo que ya se puede saber. Los picks sin «ok» siguen pendientes; ok = null es anulado.
@@ -70,6 +71,17 @@ partidos.filter(p => p.temporada === ultima).forEach(p => {
     historial.partidos[p.id] = nuevo; reconstruidos++;
   }
 });
+// Veredicto de los pronósticos guardados antes de que existiera: se repite su misma simulación (puntos
+// esperados «e» y la semilla del partido), así que no cambia nada de lo que ya estaba congelado.
+let conVeredicto = 0;
+const porIdPartido = {}; partidos.forEach(p => { porIdPartido[p.id] = p; });
+Object.keys(historial.partidos).forEach(id => {
+  const reg = historial.partidos[id], p = porIdPartido[id];
+  if (reg.ver || !reg.e || !p) return;
+  const sim = M.simular(reg.e[1], reg.e[0], reg.simulaciones || SIMULACIONES, M.semillaDe(p.id), p.tipo !== 'REG');
+  reg.ver = P.veredicto(ctx, p, sim); conVeredicto++;
+});
+if (conVeredicto) console.log('Veredictos agregados a pronósticos guardados: ' + conVeredicto);
 const nuevo = JSON.stringify(historial);
 if (!fs.existsSync(archivo) || fs.readFileSync(archivo, 'utf8') !== nuevo) fs.writeFileSync(archivo, nuevo);
 console.log(`Vigentes guardados: ${congelados} · calificados del todo: ${completos} · a medias (faltan estadísticas): ${parciales} · rehechos: ${reconstruidos} · en el historial: ${Object.keys(historial.partidos).length}`);
