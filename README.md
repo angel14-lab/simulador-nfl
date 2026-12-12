@@ -19,7 +19,14 @@ dentro y están documentadas aquí.
 - **Mercados**: opción para ocultar los que no se usan (se guarda en el navegador). Por defecto, ocultos los
   touchdowns de un equipo y las yardas de jugadores; sus lugares los ocupan los siguientes picks. Aciertos sigue
   contando todos los picks congelados.
-- **Mejores picks**: el mejor de cada partido de la jornada (todos o solo los de 72% o más).
+- **Orden de los picks** (en cada partido y en Mejores picks): primero ganador y hándicap del partido, luego
+  ganador y hándicap de la 1ª mitad, luego los «más de» y al final los de jugadores; dentro de cada grupo, del más al
+  menos probable. Solo cambia el orden: cuáles son y su probabilidad no cambian. En las semanas 12-14 el hándicap
+  acertó 84% anunciando 73%; los puntos de un equipo, 68% anunciando 74%.
+- **Mejores picks**: uno por partido y como mucho 3 del mismo tipo de mercado (todos o solo los de 72% o más).
+- **Ajuste automático**: desde 50 picks congelados de un tipo, si acierta menos de lo que anuncia, sus
+  probabilidades se acercan solo la mitad de la diferencia (anuncia 76% y acierta 65% → pasa a 70.5%). Nunca sube
+  probabilidades. Aciertos muestra, por tipo, cuánto anuncia, cuánto acierta, cuántos picks lleva y el ajuste.
 - **Aciertos**: cada pick se guarda antes del partido y se califica al terminar.
 
 ## Cómo se calculan

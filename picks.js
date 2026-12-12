@@ -516,10 +516,12 @@
 
   /* Corrección con el historial real. Para cada tipo de pick (ganador, hándicap, total, yardas…) se miran
      los picks congelados y calificados que se mostraron, sin rehechos. Cuando un tipo tiene al menos
-     MIN_CORRECCION y acierta menos de lo que anunciaba, sus probabilidades se acercan al 50% con el factor
-     (real − 50%) / (anunciado − 50%); si así quedan por debajo del mínimo, dejan de mostrarse.
+     MIN_CORRECCION y acierta menos de lo que anunciaba, sus probabilidades se acercan al 50% solo la MITAD
+     de la diferencia (con 50 picks el acierto todavía tiene mucho ruido, así que no se corrige del todo):
+     el objetivo es (anunciado + real) / 2 y el factor, (objetivo − 50%) / (anunciado − 50%). Si así quedan por
+     debajo del mínimo, dejan de mostrarse. Nunca sube probabilidades.
      Se calcula siempre sobre la probabilidad original (p0), para que la corrección no se anule sola. */
-  var MIN_CORRECCION = 100;
+  var MIN_CORRECCION = 50, PARTE_CORRECCION = 0.5;
   function calcularCorreccion(partidos) {
     var t = {};
     Object.keys(partidos || {}).forEach(function (id) {
@@ -536,7 +538,8 @@
     });
     Object.keys(t).forEach(function (k) {
       var o = t[k]; o.real = o.ok / o.n; o.anunciado = o.p / o.n;
-      o.factor = o.n >= MIN_CORRECCION && o.real < o.anunciado ? Math.max(0, Math.min(1, (o.real - 0.5) / (o.anunciado - 0.5))) : null;
+      o.objetivo = o.anunciado - (o.anunciado - o.real) * PARTE_CORRECCION;
+      o.factor = o.n >= MIN_CORRECCION && o.real < o.anunciado ? Math.max(0, Math.min(1, (o.objetivo - 0.5) / (o.anunciado - 0.5))) : null;
     });
     return t;
   }

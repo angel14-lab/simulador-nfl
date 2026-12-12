@@ -119,10 +119,31 @@
   function visible(k) { return E.ocultos.indexOf(grupo(k)) < 0; }
   // Picks que se muestran: los mejores de los mercados visibles (con los ocultos, los siguientes ocupan su lugar).
   function picksVisibles(r) {
-    if (!r.top.some(function (k) { return !visible(k); })) return r.top;
-    return P.mejores(r.todos.filter(visible));
+    if (!r.top.some(function (k) { return !visible(k); })) return ordenar(r.top);
+    return ordenar(P.mejores(r.todos.filter(visible)));
   }
-  function riesgoVisible(r) { return r.riesgo.filter(visible); }
+  function riesgoVisible(r) { return ordenar(r.riesgo.filter(visible)); }
+
+  /* Orden de los picks (solo cómo se muestran; cuáles son y su probabilidad no cambian): primero ganador y
+     hándicap del partido, luego ganador y hándicap de la 1ª mitad, luego los «más de» (total, puntos y touchdowns
+     de un equipo, total de la 1ª mitad) y al final los de jugadores; dentro de cada grupo, del más al menos
+     probable. En las semanas 12-14 el hándicap acertó 84% anunciando 73%; los puntos de un equipo, 68% anunciando 74%. */
+  var PRIORIDAD = { gana: 0, handicap: 0, mitadGana: 1, mitadHandicap: 1, total: 2, equipo: 2, tdsEquipo: 2, mitadTotal: 2, tds: 2 };
+  function prioridad(k) { var m = (k.m || {}).m; return m in PRIORIDAD ? PRIORIDAD[m] : 3; }
+  function ordenar(lista) { return lista.slice().sort(function (a, b) { return prioridad(a) - prioridad(b) || b.prob - a.prob; }); }
+  function tipoMercado(k) { var m = k.m || {}; return m.m === 'yardas' ? 'yardas:' + m.est : m.m; }
+  /* Mejores picks: uno por partido (los de un mismo partido suben y bajan juntos) y como mucho 3 del mismo tipo
+     de mercado, en el orden de arriba. */
+  var MAX_TIPO = 3;
+  function elegirMejores(candidatos) {
+    var usados = {}, tipos = {};
+    return ordenar(candidatos).filter(function (k) {
+      var t = tipoMercado(k);
+      if (usados[k.p.id] || (tipos[t] || 0) >= MAX_TIPO) return false;
+      usados[k.p.id] = 1; tipos[t] = (tipos[t] || 0) + 1;
+      return true;
+    });
+  }
   function selectorMercados() {
     var n = E.ocultos.length;
     return '<details class="mercados"><summary>Mercados' + (n ? ' · ' + n + ' oculto' + (n > 1 ? 's' : '') : '') + '</summary><div class="mercados-l">' +
@@ -362,16 +383,15 @@
 
   // ---------- vista: mejores picks de la jornada ----------
   function vistaPicks() {
-    // Uno por partido en cada columna: los de un mismo partido suben y bajan juntos.
+    // En cada columna: uno por partido, como mucho 3 del mismo tipo de mercado (ver elegirMejores).
     var todos = [], riesgo = [], seguro = function (k) { return k.prob >= SEGURO_MIN && (k.cuotaReal ? k.cuotaReal >= P.CUOTA_MINIMA : k.prob <= P.MAXIMO); };
     partidosDeJornada().forEach(function (p) {
       if (iniciado(p)) return;
-      var r = pronostico(p), cand = picksVisibles(r).filter(function (k) { return E.filtroPicks !== 'seguros' || seguro(k); }), rv = riesgoVisible(r);
-      if (cand.length) todos.push(cand[0]);
-      if (rv.length) riesgo.push(rv[0]);
+      var r = pronostico(p);
+      todos = todos.concat(picksVisibles(r).filter(function (k) { return E.filtroPicks !== 'seguros' || seguro(k); }));
+      riesgo = riesgo.concat(riesgoVisible(r));
     });
-    riesgo.sort(function (a, b) { return b.prob - a.prob; });
-    todos.sort(function (a, b) { return b.prob - a.prob; });
+    todos = elegirMejores(todos); riesgo = elegirMejores(riesgo);
     var filtro = '<div class="segmento filtro" role="group" aria-label="Filtro de picks">' + [['todos', 'Todos (' + pct(P.MINIMO) + '+)'], ['seguros', 'Seguros (' + pct(SEGURO_MIN) + '+)']].map(function (f) {
       return '<button data-filtro="' + f[0] + '" aria-pressed="' + ((E.filtroPicks || 'todos') === f[0]) + '">' + f[1] + '</button>'; }).join('') + '</div>';
     vista.innerHTML = cabecera('Mejores picks') + '<div class="opciones">' + filtro + selectorMercados() + '</div>' +
@@ -416,10 +436,12 @@
       '<div class="cifra"><span>Ganancia por unidad, cuota de la casa</span><b>' + neto(gan) + '</b><small>' + gan.n + ' picks' + (ganArr.n ? ' · arriesgados ' + neto(ganArr) + ' en ' + ganArr.n : '') + '</small></div></div>';
     h += '<div class="dos"><div class="panel"><h3>Por jornada</h3><table><tr><th class="izq">Jornada</th><th>Partidos</th><th>Picks</th><th>Acertados</th><th>Acierto</th><th>Anunciaban</th></tr>' +
       claves.filter(function (c) { return semanas[c].n; }).map(function (c) { var s = semanas[c]; return '<tr><td class="izq">Semana ' + s.sem + '</td><td>' + s.juegos.length + '</td><td>' + s.n + '</td><td>' + s.ok + '</td><td><b>' + pct(s.ok / s.n) + '</b></td><td>' + pct(s.p / s.n) + '</td></tr>'; }).join('') + '</table></div>' +
-      '<div class="panel"><h3>Por tipo de pick</h3><table><tr><th class="izq">Tipo</th><th>Picks</th><th>Acierto</th><th>Anunciaban</th></tr>' +
+      '<div class="panel"><h3>Por tipo de pick</h3><table><tr><th class="izq">Tipo</th><th>Anuncia</th><th>Acierta</th><th>Picks</th><th class="izq">Ajuste automático</th></tr>' +
       Object.keys(porTipo).sort(function (a, b) { return porTipo[b].n - porTipo[a].n; }).map(function (t) {
-        var o = porTipo[t];
-        return '<tr><td class="izq">' + (NOM_TIPO[t] || t) + '</td><td>' + o.n + '</td><td><b>' + pct(o.ok / o.n) + '</b></td><td>' + pct(o.p / o.n) + '</td></tr>'; }).join('') +
+        // Ajuste: desde MIN_CORRECCION picks, si acierta menos de lo que anuncia, se acerca la mitad de la diferencia.
+        var o = porTipo[t], c = E.ctx.correccion[t] || { n: 0 };
+        var aj = c.factor != null ? pct(c.anunciado) + ' → ' + pct(c.objetivo) : c.n >= P.MIN_CORRECCION ? 'no hace falta' : 'desde ' + P.MIN_CORRECCION + ' (van ' + c.n + ')';
+        return '<tr><td class="izq">' + (NOM_TIPO[t] || t) + '</td><td>' + pct(o.p / o.n) + '</td><td><b>' + pct(o.ok / o.n) + '</b></td><td>' + o.n + '</td><td class="izq"><small>' + aj + '</small></td></tr>'; }).join('') +
       '</table></div></div>';
     claves.forEach(function (c, i) {
       var s = semanas[c];
