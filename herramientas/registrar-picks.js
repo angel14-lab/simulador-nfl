@@ -81,6 +81,14 @@ Object.keys(historial.partidos).forEach(id => {
   const sim = M.simular(reg.e[1], reg.e[0], reg.simulaciones || SIMULACIONES, M.semillaDe(p.id), p.tipo !== 'REG');
   reg.ver = P.veredicto(ctx, p, sim); conVeredicto++;
 });
+// Resultado del veredicto, guardado junto a él: el ganador directo (ML) o el colchón de hándicap recomendado.
+// El veredicto se congela con los picks (pronosticar deja de llamarse 10 minutos antes del inicio) y aquí solo
+// se le agrega «ok»; null = anulado (empate en ML). «Partido muy parejo» no tiene recomendación que calificar.
+Object.keys(historial.partidos).forEach(id => {
+  const v = historial.partidos[id].ver, p = porIdPartido[id];
+  if (!v || !v.rec || v.ok !== undefined || !p || !p.jugado) return;
+  v.ok = P.calificar(v.rec.ml ? { m: 'gana', eq: v.eq } : { m: 'handicap', eq: v.eq, linea: v.rec.linea }, p, () => undefined);
+});
 if (conVeredicto) console.log('Veredictos agregados a pronósticos guardados: ' + conVeredicto);
 const nuevo = JSON.stringify(historial);
 if (!fs.existsSync(archivo) || fs.readFileSync(archivo, 'utf8') !== nuevo) fs.writeFileSync(archivo, nuevo);

@@ -200,3 +200,6 @@ dialog::backdrop { background: rgba(6, 9, 13, .6); }
 .segmento { display: flex; border: 1px solid var(--linea); border-radius: 6px; overflow: hidden; background: var(--panel); }
 .segmento button { border: 0; background: none; padding: 7px 14px; cursor: pointer; color: var(--tinta-2); }
 .segmento button[aria-pressed=true] { background: var(--tinta); color: var(--panel); font-weight: 600; }
+/* Filas del veredicto en Aciertos */
+.ver-sub td:first-child { padding-left: 20px; color: var(--tinta-2); }
+.ver-fin td { border-bottom: 2px solid var(--linea); }

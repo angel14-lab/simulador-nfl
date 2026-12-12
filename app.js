@@ -406,12 +406,19 @@
   // ---------- vista: aciertos ----------
   function vistaAciertos() {
     var gan = { n: 0, neto: 0 }, ganArr = { n: 0, neto: 0 }, arr = { n: 0, ok: 0, p: 0 }, semanas = {}, total = { n: 0, ok: 0, p: 0 }, mejor = { n: 0, ok: 0 }, porTipo = {};
+    var ver = { todos: { n: 0, ok: 0, p: 0 }, ml: { n: 0, ok: 0, p: 0 }, colchon: { n: 0, ok: 0, p: 0 } };
+    function filaVer(nombre, o, clase) {
+      return o.n ? '<tr class="' + clase + '"><td class="izq">' + nombre + '</td><td>' + pct(o.p / o.n) + '</td><td><b>' + pct(o.ok / o.n) + '</b> <small>' + o.ok + ' de ' + o.n + '</small></td><td>' + o.n + '</td><td class="izq"><small>—</small></td></tr>' : '';
+    }
     Object.keys(E.hist).forEach(function (id) {
       var p = E.porId[id]; if (!p || !iniciado(p)) return;
       var r = pronostico(p), reg = r.reg, clave = reg.temporada * 100 + reg.semana;
       var s = semanas[clave] = semanas[clave] || { t: reg.temporada, sem: reg.semana, juegos: [], n: 0, ok: 0, p: 0 };
       s.juegos.push(p);
       if (reg.reconstruido) return; // los rehechos después del partido no cuentan
+      // Veredicto congelado con los picks: ML o colchón de hándicap («muy parejo» no recomienda nada).
+      var v = reg.ver, vo = v && v.rec ? (v.ok !== undefined ? v.ok : resultadoVeredicto(p, v)) : undefined;
+      if (vo === true || vo === false) [ver.todos, v.rec.ml ? ver.ml : ver.colchon].forEach(function (o) { o.n++; o.ok += vo ? 1 : 0; o.p += v.rec.prob; });
       r.riesgo.forEach(function (k) {
         if (k.ok !== true && k.ok !== false) return;
         arr.n++; arr.ok += k.ok ? 1 : 0; arr.p += k.prob;
@@ -437,6 +444,7 @@
     h += '<div class="dos"><div class="panel"><h3>Por jornada</h3><table><tr><th class="izq">Jornada</th><th>Partidos</th><th>Picks</th><th>Acertados</th><th>Acierto</th><th>Anunciaban</th></tr>' +
       claves.filter(function (c) { return semanas[c].n; }).map(function (c) { var s = semanas[c]; return '<tr><td class="izq">Semana ' + s.sem + '</td><td>' + s.juegos.length + '</td><td>' + s.n + '</td><td>' + s.ok + '</td><td><b>' + pct(s.ok / s.n) + '</b></td><td>' + pct(s.p / s.n) + '</td></tr>'; }).join('') + '</table></div>' +
       '<div class="panel"><h3>Por tipo de pick</h3><table><tr><th class="izq">Tipo</th><th>Anuncia</th><th>Acierta</th><th>Picks</th><th class="izq">Ajuste automático</th></tr>' +
+      filaVer('<b>Veredicto</b>', ver.todos, 'ver-fila') + filaVer('· ganador directo (ML)', ver.ml, 'ver-sub') + filaVer('· colchón de hándicap', ver.colchon, 'ver-sub ver-fin') +
       Object.keys(porTipo).sort(function (a, b) { return porTipo[b].n - porTipo[a].n; }).map(function (t) {
         // Ajuste: desde MIN_CORRECCION picks, si acierta menos de lo que anuncia, se acerca la mitad de la diferencia.
         var o = porTipo[t], c = E.ctx.correccion[t] || { n: 0 };
